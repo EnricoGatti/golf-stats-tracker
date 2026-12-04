@@ -24,7 +24,10 @@ def get_stats_summary(current_user: User):
             "avg_score_to_par": None,
             "best_round": None,
             "fir_percentage": None,
+            "avg_fir": None,
+            "avg_total_fairways": None,
             "gir_percentage": None,
+            "avg_gir": None,
             "putts_per_round": None,
             "putts_per_gir": None,
             "scrambling_percentage": None,
@@ -41,10 +44,22 @@ def get_stats_summary(current_user: User):
         round((sum(r.fairways_hit for r in fir_rounds) / sum(r.course.total_fairways for r in fir_rounds)) * 100, 1)
         if fir_rounds else None
     )
+    avg_fir = (
+        round(sum(r.fairways_hit for r in fir_rounds) / len(fir_rounds), 1)
+        if fir_rounds else None
+    )
+    avg_total_fairways = (
+        round(sum(r.course.total_fairways for r in fir_rounds) / len(fir_rounds), 1)
+        if fir_rounds else None
+    )
 
     gir_rounds = [r for r in rounds if r.greens_in_regulation is not None]
     gir_pct = (
         round((sum(r.greens_in_regulation for r in gir_rounds) / (len(gir_rounds) * 18)) * 100, 1)
+        if gir_rounds else None
+    )
+    avg_gir = (
+        round(sum(r.greens_in_regulation for r in gir_rounds) / len(gir_rounds), 1)
         if gir_rounds else None
     )
 
@@ -118,7 +133,10 @@ def get_stats_summary(current_user: User):
             "date": best.date.isoformat(),
         },
         "fir_percentage": fir_pct,
+        "avg_fir": avg_fir,
+        "avg_total_fairways": avg_total_fairways,
         "gir_percentage": gir_pct,
+        "avg_gir": avg_gir,
         "putts_per_round": putts_per_round,
         "putts_per_gir": putts_per_gir,
         "scrambling_percentage": scrambling_pct,

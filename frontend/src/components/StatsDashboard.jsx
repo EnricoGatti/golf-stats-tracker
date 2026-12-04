@@ -7,6 +7,11 @@ export default function StatsDashboard({ stats }) {
     return val > 0 ? `+${val}` : `${val}`;
   };
 
+  const formatOneDecimal = (val) => {
+    if (val === null || val === undefined) return "—";
+    return Number(val).toFixed(1).replace(/\.0$/, "");
+  };
+
   return (
     <section aria-label="Performance Overview">
       <h2>Season Overview</h2>
@@ -35,14 +40,18 @@ export default function StatsDashboard({ stats }) {
         <article className="kpi-card">
           <span className="kpi-label">Fairways (FIR %)</span>
           <span className="kpi-value">
-            {stats.fir_percentage !== null ? `${stats.fir_percentage}%` : "—"}
+            {stats.fir_percentage !== null && stats.fir_percentage !== undefined
+              ? `${stats.fir_percentage}%`
+              : "—"}
           </span>
         </article>
 
         <article className="kpi-card">
-          <span className="kpi-label">Greens (GIR %)</span>
+          <span className="kpi-label">Greens (GIR)</span>
           <span className="kpi-value">
-            {stats.gir_percentage !== null ? `${stats.gir_percentage}%` : "—"}
+            {stats.avg_gir !== null && stats.avg_gir !== undefined
+              ? `${formatOneDecimal(stats.avg_gir)}/18`
+              : "—"}
           </span>
         </article>
 
@@ -62,7 +71,7 @@ export default function StatsDashboard({ stats }) {
         </article>
 
         <article className="kpi-card">
-          <span className="kpi-label">Scrambling (Up & Down)</span>
+          <span className="kpi-label">Scrambling (Up &amp; Down)</span>
           <span className="kpi-value">
             {stats.scrambling_percentage !== null ? `${stats.scrambling_percentage}%` : "—"}
           </span>
