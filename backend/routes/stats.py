@@ -1,0 +1,128 @@
+from flask import Blueprint, jsonify
+from sqlalchemy import select
+from models import db, Round, User
+from routes.auth import token_required
+
+stats_bp = Blueprint("stats", __name__, url_prefix="/api/stats")
+
+
+@stats_bp.get("/summary")
+@token_required
+def get_stats_summary(current_user: User):
+    stmt = (
+        select(Round)
+        .where(Round.user_id == current_user.id)
+        .order_by(Round.date.asc(), Round.id.asc())
+    )
+    rounds = db.session.scalars(stmt).all()
+
+    total_rounds = len(rounds)
+    if total_rounds == 0:
+        return jsonify({
+            "total_rounds": 0,
+            "scoring_average": None,
+            "avg_score_to_par": None,
+            "best_round": None,
+            "fir_percentage": None,
+            "gir_percentage": None,
+            "putts_per_round": None,
+            "putts_per_gir": None,
+            "scrambling_percentage": None,
+            "sand_save_percentage": None,
+            "avg_penalties": None,
+            "trend": [],
+        }), 200
+
+    scores = [r.total_score for r in rounds]
+    scores_to_par = [r.total_score - r.course.par for r in rounds]
+
+    fir_rounds = [r for r in rounds if r.fairways_hit is not None and r.course.total_fairways > 0]
+    fir_pct = (
+        round((sum(r.fairways_hit for r in fir_rounds) / sum(r.course.total_fairways for r in fir_rounds)) * 100, 1)
+        if fir_rounds else None
+    )
+
+    gir_rounds = [r for r in rounds if r.greens_in_regulation is not None]
+    gir_pct = (
+        round((sum(r.greens_in_regulation for r in gir_rounds) / (len(gir_rounds) * 18)) * 100, 1)
+        if gir_rounds else None
+    )
+
+    putt_rounds = [r for r in rounds if r.total_putts is not None]
+    putts_per_round = (
+        round(sum(r.total_putts for r in putt_rounds) / len(putt_rounds), 2)
+        if putt_rounds else None
+    )
+
+    gir_and_putt_rounds = [
+        r for r in rounds
+        if r.greens_in_regulation is not None and r.greens_in_regulation > 0 and r.total_putts is not None
+    ]
+    putts_per_gir = (
+        round(
+            sum(r.total_putts for r in gir_and_putt_rounds)
+            / sum(r.greens_in_regulation for r in gir_and_putt_rounds),
+            2,
+        )
+        if gir_and_putt_rounds else None
+    )
+
+    ud_rounds = [
+        r for r in rounds
+        if r.up_and_downs_made is not None and r.up_and_downs_attempts is not None and r.up_and_downs_attempts > 0
+    ]
+    scrambling_pct = (
+        round(
+            (sum(r.up_and_downs_made for r in ud_rounds) / sum(r.up_and_downs_attempts for r in ud_rounds)) * 100,
+            1,
+        )
+        if ud_rounds else None
+    )
+
+    ss_rounds = [
+        r for r in rounds
+        if r.sand_saves_made is not None and r.sand_saves_attempts is not None and r.sand_saves_attempts > 0
+    ]
+    sand_save_pct = (
+        round(
+            (sum(r.sand_saves_made for r in ss_rounds) / sum(r.sand_saves_attempts for r in ss_rounds)) * 100,
+            1,
+        )
+        if ss_rounds else None
+    )
+
+    best = min(rounds, key=lambda r: (r.total_score - r.course.par, r.total_score))
+
+    trend = [
+        {
+            "id": r.id,
+            "date": r.date.isoformat(),
+            "course_name": r.course.name,
+            "total_score": r.total_score,
+            "score_to_par": r.total_score - r.course.par,
+            "gir": r.greens_in_regulation,
+            "putts": r.total_putts,
+        }
+        for r in rounds[-15:]
+    ]
+
+    return jsonify({
+        "total_rounds": total_rounds,
+        "scoring_average": round(sum(scores) / total_rounds, 2),
+        "avg_score_to_par": round(sum(scores_to_par) / total_rounds, 2),
+        "best_round": {
+            "id": best.id,
+            "total_score": best.total_score,
+            "score_to_par": best.total_score - best.course.par,
+            "course_name": best.course.name,
+            "date": best.date.isoformat(),
+        },
+        "fir_percentage": fir_pct,
+        "gir_percentage": gir_pct,
+        "putts_per_round": putts_per_round,
+        "putts_per_gir": putts_per_gir,
+        "scrambling_percentage": scrambling_pct,
+        "sand_save_percentage": sand_save_pct,
+        "avg_penalties": round(sum(r.penalties for r in rounds) / total_rounds, 2),
+        "trend": trend,
+    }), 200
