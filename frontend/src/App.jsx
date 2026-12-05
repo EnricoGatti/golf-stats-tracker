@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { BrowserRouter, Routes, Route, NavLink, Navigate, useNavigate } from "react-router";
 import { api } from "./services/api";
 import AuthForm from "./components/AuthForm";
 import StatsDashboard from "./components/StatsDashboard";
@@ -6,14 +7,13 @@ import RoundForm from "./components/RoundForm";
 import RoundList from "./components/RoundList";
 import PerformanceCharts from "./components/PerformanceCharts";
 
-export default function App() {
+function AppContent() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [courses, setCourses] = useState([]);
   const [rounds, setRounds] = useState([]);
   const [stats, setStats] = useState(null);
-  const [activeTab, setActiveTab] = useState("dashboard"); // 'dashboard' | 'log'
-  const [editingRound, setEditingRound] = useState(null);
+  const navigate = useNavigate();
 
   const loadCourses = useCallback(async () => {
     const data = await api.getCourses();
@@ -52,6 +52,7 @@ export default function App() {
   async function handleAuthSuccess(loggedUser) {
     setUser(loggedUser);
     await Promise.all([loadCourses(), loadUserData()]);
+    navigate("/");
   }
 
   function handleLogout() {
@@ -59,18 +60,12 @@ export default function App() {
     setUser(null);
     setRounds([]);
     setStats(null);
-    setEditingRound(null);
+    navigate("/login");
   }
 
   async function handleRoundSaved() {
-    setEditingRound(null);
     await loadUserData();
-    setActiveTab("dashboard");
-  }
-
-  function handleEditClick(round) {
-    setEditingRound(round);
-    setActiveTab("log");
+    navigate("/");
   }
 
   async function handleDeleteClick(roundId) {
@@ -89,26 +84,19 @@ export default function App() {
         <h1 className="app-brand">Golf Stats Tracker</h1>
         {user && (
           <nav className="app-nav" aria-label="Main navigation">
-            <button
-              type="button"
-              className={`btn ${activeTab === "dashboard" ? "btn-primary" : ""}`}
-              onClick={() => {
-                setEditingRound(null);
-                setActiveTab("dashboard");
-              }}
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
             >
               Dashboard
-            </button>
-            <button
-              type="button"
-              className={`btn ${activeTab === "log" ? "btn-primary" : ""}`}
-              onClick={() => {
-                setEditingRound(null);
-                setActiveTab("log");
-              }}
+            </NavLink>
+            <NavLink
+              to="/rounds/new"
+              className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
             >
               + Log Round
-            </button>
+            </NavLink>
             <span>@{user.username}</span>
             <button type="button" className="btn" onClick={handleLogout}>
               Logout
@@ -119,30 +107,60 @@ export default function App() {
 
       <main className="app-main">
         {!user ? (
-          <AuthForm onAuthSuccess={handleAuthSuccess} />
-        ) : activeTab === "log" ? (
-          <RoundForm
-            courses={courses}
-            onSaved={handleRoundSaved}
-            onCourseCreated={loadCourses}
-            editingRound={editingRound}
-            onCancelEdit={() => {
-              setEditingRound(null);
-              setActiveTab("dashboard");
-            }}
-          />
+          <Routes>
+            <Route path="/login" element={<AuthForm onAuthSuccess={handleAuthSuccess} />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
         ) : (
-          <>
-            <StatsDashboard stats={stats} />
-            <PerformanceCharts trend={stats?.trend} />
-            <RoundList
-              rounds={rounds}
-              onEdit={handleEditClick}
-              onDelete={handleDeleteClick}
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <>
+                  <StatsDashboard stats={stats} />
+                  <PerformanceCharts trend={stats?.trend} />
+                  <RoundList
+                    rounds={rounds}
+                    onEdit={(round) => navigate(`/rounds/${round.id}/edit`)}
+                    onDelete={handleDeleteClick}
+                  />
+                </>
+              }
             />
-          </>
+            <Route
+              path="/rounds/new"
+              element={
+                <RoundForm
+                  courses={courses}
+                  rounds={rounds}
+                  onSaved={handleRoundSaved}
+                  onCourseCreated={loadCourses}
+                />
+              }
+            />
+            <Route
+              path="/rounds/:roundId/edit"
+              element={
+                <RoundForm
+                  courses={courses}
+                  rounds={rounds}
+                  onSaved={handleRoundSaved}
+                  onCourseCreated={loadCourses}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         )}
       </main>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
   );
 }

@@ -1,9 +1,16 @@
 import { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router";
 import { api } from "../services/api";
 
 const DEFAULT_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 
-export default function RoundForm({ courses, onSaved, onCourseCreated, editingRound, onCancelEdit }) {
+export default function RoundForm({ courses, rounds = [], onSaved, onCourseCreated }) {
+  const { roundId } = useParams();
+  const navigate = useNavigate();
+  const editingRound = roundId
+    ? rounds.find((r) => String(r.id) === String(roundId)) || null
+    : null;
+
   const [courseId, setCourseId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [tees, setTees] = useState("Championship");
@@ -375,7 +382,7 @@ export default function RoundForm({ courses, onSaved, onCourseCreated, editingRo
         </div>
 
         <div className="field">
-          <label htmlFor="ud_made">Up & Downs Saved</label>
+          <label htmlFor="ud_made">Up &amp; Downs Saved</label>
           <input
             id="ud_made"
             type="number"
@@ -387,7 +394,7 @@ export default function RoundForm({ courses, onSaved, onCourseCreated, editingRo
         </div>
 
         <div className="field">
-          <label htmlFor="ud_att">Up & Down Attempts</label>
+          <label htmlFor="ud_att">Up &amp; Down Attempts</label>
           <input
             id="ud_att"
             type="number"
@@ -437,7 +444,7 @@ export default function RoundForm({ courses, onSaved, onCourseCreated, editingRo
             {editingRound ? "Update Round" : "Save Round"}
           </button>
           {editingRound && (
-            <button type="button" className="btn" onClick={onCancelEdit}>
+            <button type="button" className="btn" onClick={() => navigate("/")}>
               Cancel
             </button>
           )}
