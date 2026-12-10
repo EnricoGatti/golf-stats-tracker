@@ -75,6 +75,12 @@ export default function RoundForm({ courses, rounds = [], onSaved, onCourseCreat
     setHoleScores(updated);
   }
 
+  function stepHoleScore(index, delta) {
+    const current = Number(holeScores[index]) || activeHolePars[index] || 4;
+    const next = Math.min(15, Math.max(1, current + delta));
+    handleHoleScoreChange(index, next);
+  }
+
   function handleNewCourseParChange(index, value) {
     const updated = [...newCourseHolePars];
     updated[index] = value === "" ? 4 : Number(value);
@@ -82,11 +88,41 @@ export default function RoundForm({ courses, rounds = [], onSaved, onCourseCreat
     setNewCourseFairways(updated.filter((p) => p >= 4).length);
   }
 
+  function stepNewCoursePar(index, delta) {
+    const current = Number(newCourseHolePars[index]) || 4;
+    const next = Math.min(6, Math.max(3, current + delta));
+    handleNewCourseParChange(index, next);
+  }
+
   const outScore = holeScores.slice(0, 9).reduce((acc, v) => acc + (Number(v) || 0), 0);
   const inScore = holeScores.slice(9, 18).reduce((acc, v) => acc + (Number(v) || 0), 0);
   const grossTotal = outScore + inScore;
-  const coursePar = activeHolePars.reduce((acc, v) => acc + v, 0);
+  const outPar = activeHolePars.slice(0, 9).reduce((a, b) => a + b, 0);
+  const inPar = activeHolePars.slice(9, 18).reduce((a, b) => a + b, 0);
+  const coursePar = outPar + inPar;
   const diffToPar = grossTotal - coursePar;
+  const formattedDiff =
+    diffToPar === 0 ? "E" : diffToPar > 0 ? `+${diffToPar}` : `${diffToPar}`;
+
+  // TV broadcast scoring colors
+  const getHoleDeltaClass = (score, par) => {
+    const val = Number(score);
+    if (!val) return "";
+    const diff = val - par;
+    if (diff <= -4) return "score-condor";
+    if (diff === -3) return "score-albatross";
+    if (diff === -2) return "score-eagle";
+    if (diff === -1) return "score-birdie";
+    if (diff === 1) return "score-bogey";
+    if (diff >= 2) return "score-double";
+    return "";
+  };
+
+  const getTotalBarClass = () => {
+    if (diffToPar < 0) return "total-under-par";
+    if (diffToPar > 0) return "total-over-par";
+    return "total-even-par";
+  };
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -155,301 +191,396 @@ export default function RoundForm({ courses, rounds = [], onSaved, onCourseCreat
     }
   }
 
-  return (
-    <section className="panel">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-        <h2>{editingRound ? "Edit Round" : "Log New Round"}</h2>
-        <button type="button" className="btn" onClick={() => setShowNewCourse(!showNewCourse)}>
-          {showNewCourse ? "Close Course Form" : "+ Add New Course"}
+  const renderHoleCard = (score, idx) => {
+    const par = activeHolePars[idx];
+    const deltaClass = getHoleDeltaClass(score, par);
+    return (
+      <div key={idx} className={`hole-cell ${deltaClass}`}>
+        <div className="hole-cell-top">
+          <label htmlFor={`hole-${idx + 1}`}>H{idx + 1}</label>
+          <small>Par {par}</small>
+        </div>
+        <div className="hole-stepper">
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`Decrease score hole ${idx + 1}`}
+            onClick={() => stepHoleScore(idx, -1)}
+          >
+            −
+          </button>
+          <input
+            id={`hole-${idx + 1}`}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={15}
+            required
+            value={score}
+            onChange={(e) => handleHoleScoreChange(idx, e.target.value)}
+          />
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`Increase score hole ${idx + 1}`}
+            onClick={() => stepHoleScore(idx, 1)}
+          >
+            +
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderNewCourseHoleCard = (parVal, idx) => (
+    <div key={idx} className="hole-cell">
+      <div className="hole-cell-top">
+        <label htmlFor={`nc-par-${idx + 1}`}>H{idx + 1}</label>
+      </div>
+      <div className="hole-stepper">
+        <button
+          type="button"
+          className="step-btn"
+          aria-label={`Decrease par hole ${idx + 1}`}
+          onClick={() => stepNewCoursePar(idx, -1)}
+        >
+          −
+        </button>
+        <input
+          id={`nc-par-${idx + 1}`}
+          type="number"
+          inputMode="numeric"
+          min={3}
+          max={6}
+          required
+          value={parVal}
+          onChange={(e) => handleNewCourseParChange(idx, e.target.value)}
+        />
+        <button
+          type="button"
+          className="step-btn"
+          aria-label={`Increase par hole ${idx + 1}`}
+          onClick={() => stepNewCoursePar(idx, 1)}
+        >
+          +
         </button>
       </div>
+    </div>
+  );
 
-      {error && <p className="error-msg">{error}</p>}
+  return (
+    <section className="panel panel-bannered">
+      <div className="panel-banner-header">
+        <h2>{editingRound ? "Edit Round" : "Log New Round"}</h2>
+      </div>
+      <div className="panel-banner-body">
+        {error && <p className="error-msg">{error}</p>}
 
-      {showNewCourse && (
-        <form onSubmit={handleAddCourse} className="form-grid" style={{ marginBottom: "1rem", padding: "0.75rem", border: "1px dashed #999" }}>
+        {showNewCourse && (
+          <form
+            onSubmit={handleAddCourse}
+            className="form-grid"
+            style={{ marginBottom: "1rem", padding: "0.75rem", border: "1px dashed #999", borderRadius: "var(--radius-md)" }}
+          >
+            <div className="field">
+              <label htmlFor="new-course-name">Course Name</label>
+              <input
+                id="new-course-name"
+                type="text"
+                required
+                value={newCourseName}
+                onChange={(e) => setNewCourseName(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-course-fw">Total Fairways (0–18)</label>
+              <input
+                id="new-course-fw"
+                type="number"
+                min={0}
+                max={18}
+                required
+                value={newCourseFairways}
+                onChange={(e) => setNewCourseFairways(e.target.value)}
+              />
+            </div>
+
+            <div className="scorecard-card form-full">
+              <div className="scorecard-header-bar">
+                <h3>Hole-by-Hole Par Setup</h3>
+              </div>
+
+              <div className="scorecard-row">
+                {newCourseHolePars.slice(0, 9).map((p, idx) => renderNewCourseHoleCard(p, idx))}
+                <div className="hole-cell hole-cell-summary">
+                  <span>OUT</span>
+                  <strong>{newCourseHolePars.slice(0, 9).reduce((a, b) => a + Number(b || 0), 0)}</strong>
+                </div>
+              </div>
+
+              <div className="scorecard-row">
+                {newCourseHolePars.slice(9, 18).map((p, idx) => renderNewCourseHoleCard(p, idx + 9))}
+                <div className="hole-cell hole-cell-summary">
+                  <span>IN</span>
+                  <strong>{newCourseHolePars.slice(9, 18).reduce((a, b) => a + Number(b || 0), 0)}</strong>
+                </div>
+              </div>
+
+              <div className="scorecard-total-banner total-even-par">
+                <div className="total-splits">
+                  <span>
+                    OUT: <strong>{newCourseHolePars.slice(0, 9).reduce((a, b) => a + Number(b || 0), 0)}</strong>
+                  </span>
+                  <span>
+                    IN: <strong>{newCourseHolePars.slice(9, 18).reduce((a, b) => a + Number(b || 0), 0)}</strong>
+                  </span>
+                </div>
+                <div className="total-main">
+                  <span>COURSE PAR</span>
+                  <strong>{newCourseHolePars.reduce((a, b) => a + Number(b || 0), 0)}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="btn-group form-full">
+              <button type="submit" className="btn btn-primary">
+                Save Course
+              </button>
+            </div>
+          </form>
+        )}
+
+        <form onSubmit={handleSubmit} className="form-grid">
           <div className="field">
-            <label htmlFor="new-course-name">Course Name</label>
-            <input
-              id="new-course-name"
-              type="text"
-              required
-              value={newCourseName}
-              onChange={(e) => setNewCourseName(e.target.value)}
-            />
+            <label htmlFor="course">
+              Golf Course {selectedCourse ? `(Par ${coursePar}, ${selectedCourse.total_fairways} FW)` : ""}
+            </label>
+            <select id="course" required value={courseId} onChange={(e) => handleCourseChange(e.target.value)}>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} (Par {c.par})
+                </option>
+              ))}
+            </select>
           </div>
+
+          <div className="field" style={{ justifyContent: "flex-end" }}>
+            <label aria-hidden="true" style={{ visibility: "hidden", display: "none" }}>
+              Course Action
+            </label>
+            <button
+              type="button"
+              className="btn"
+              style={{ width: "100%", padding: "0.6rem 0.75rem" }}
+              onClick={() => setShowNewCourse(!showNewCourse)}
+            >
+              {showNewCourse ? "− Close New Course" : "+ Add New Course"}
+            </button>
+          </div>
+
           <div className="field">
-            <label htmlFor="new-course-fw">
-              Total Fairways (Course Par: {newCourseHolePars.reduce((a, b) => a + Number(b || 0), 0)})
+            <label htmlFor="date">Date</label>
+            <input id="date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+
+          <div className="field">
+            <label htmlFor="tees">Tees</label>
+            <select id="tees" value={tees} onChange={(e) => setTees(e.target.value)}>
+              <option value="Championship">Championship</option>
+              <option value="White">White</option>
+              <option value="Yellow">Yellow</option>
+              <option value="Blue">Blue</option>
+              <option value="Red">Red</option>
+            </select>
+          </div>
+
+          {/* Dedicated Scorecard Card */}
+          <div className="scorecard-card form-full">
+            <div className="scorecard-header-bar">
+              <h3>Scorecard</h3>
+              <div className="scorecard-legend">
+                <span className="legend-item">
+                  <i className="legend-dot score-eagle" /> Eagle
+                </span>
+                <span className="legend-item">
+                  <i className="legend-dot score-birdie" /> Birdie
+                </span>
+                <span className="legend-item">
+                  <i className="legend-dot score-par" /> Par
+                </span>
+                <span className="legend-item">
+                  <i className="legend-dot score-bogey" /> Bogey
+                </span>
+                <span className="legend-item">
+                  <i className="legend-dot score-double" /> Double+
+                </span>
+              </div>
+            </div>
+
+            {/* Front 9 + OUT */}
+            <div className="scorecard-row">
+              {holeScores.slice(0, 9).map((score, idx) => renderHoleCard(score, idx))}
+              <div className="hole-cell hole-cell-summary">
+                <span>OUT</span>
+                <small>Par {outPar}</small>
+                <strong>{outScore}</strong>
+              </div>
+            </div>
+
+            {/* Back 9 + IN */}
+            <div className="scorecard-row">
+              {holeScores.slice(9, 18).map((score, idx) => renderHoleCard(score, idx + 9))}
+              <div className="hole-cell hole-cell-summary">
+                <span>IN</span>
+                <small>Par {inPar}</small>
+                <strong>{inScore}</strong>
+              </div>
+            </div>
+
+            {/* Full-width Gross Total Banner */}
+            <div className={`scorecard-total-banner ${getTotalBarClass()}`}>
+              <div className="total-splits">
+                <span>OUT: <strong>{outScore}</strong></span>
+                <span>IN: <strong>{inScore}</strong></span>
+                <span>PAR: <strong>{coursePar}</strong></span>
+              </div>
+              <div className="total-main">
+                <span>GROSS TOTAL</span>
+                <strong>
+                  {grossTotal} <span>({formattedDiff})</span>
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="fairways_hit">
+              Fairways Hit (0–{selectedCourse?.total_fairways ?? 14})
             </label>
             <input
-              id="new-course-fw"
+              id="fairways_hit"
+              type="number"
+              min={0}
+              max={selectedCourse?.total_fairways ?? 14}
+              value={fairwaysHit}
+              required
+              onChange={(e) => setFairwaysHit(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="gir">Greens in Regulation (0–18)</label>
+            <input
+              id="gir"
               type="number"
               min={0}
               max={18}
+              value={gir}
               required
-              value={newCourseFairways}
-              onChange={(e) => setNewCourseFairways(e.target.value)}
+              onChange={(e) => setGir(e.target.value)}
             />
           </div>
 
-          <div className="scorecard-block form-full">
-            <strong>Hole-by-Hole Par Setup</strong>
-            <div className="scorecard-row">
-              {newCourseHolePars.slice(0, 9).map((p, idx) => (
-                <div key={idx} className="hole-cell">
-                  <label htmlFor={`nc-par-${idx + 1}`}>H{idx + 1}</label>
-                  <input
-                    id={`nc-par-${idx + 1}`}
-                    type="number"
-                    min={3}
-                    max={6}
-                    value={p}
-                    onChange={(e) => handleNewCourseParChange(idx, e.target.value)}
-                  />
-                </div>
-              ))}
-              <div className="hole-cell hole-cell-summary">
-                <span>OUT</span>
-                <span>{newCourseHolePars.slice(0, 9).reduce((a, b) => a + Number(b || 0), 0)}</span>
-              </div>
-            </div>
-            <div className="scorecard-row">
-              {newCourseHolePars.slice(9, 18).map((p, idx) => (
-                <div key={idx + 9} className="hole-cell">
-                  <label htmlFor={`nc-par-${idx + 10}`}>H{idx + 10}</label>
-                  <input
-                    id={`nc-par-${idx + 10}`}
-                    type="number"
-                    min={3}
-                    max={6}
-                    value={p}
-                    onChange={(e) => handleNewCourseParChange(idx + 9, e.target.value)}
-                  />
-                </div>
-              ))}
-              <div className="hole-cell hole-cell-summary">
-                <span>IN</span>
-                <span>{newCourseHolePars.slice(9, 18).reduce((a, b) => a + Number(b || 0), 0)}</span>
-              </div>
-            </div>
+          <div className="field">
+            <label htmlFor="total_putts">Total Putts</label>
+            <input
+              id="total_putts"
+              type="number"
+              min={0}
+              max={90}
+              value={totalPutts}
+              required
+              onChange={(e) => setTotalPutts(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="penalties">Penalty Strokes</label>
+            <input
+              id="penalties"
+              type="number"
+              min={0}
+              max={30}
+              value={penalties}
+              required
+              onChange={(e) => setPenalties(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="ud_made">Up &amp; Downs Saved</label>
+            <input
+              id="ud_made"
+              type="number"
+              min={0}
+              max={18}
+              value={udMade}
+              required
+              onChange={(e) => setUdMade(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="ud_att">Up &amp; Down Attempts</label>
+            <input
+              id="ud_att"
+              type="number"
+              min={0}
+              max={18}
+              value={udAttempts}
+              required
+              onChange={(e) => setUdAttempts(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="ss_made">Sand Saves Made</label>
+            <input
+              id="ss_made"
+              type="number"
+              min={0}
+              max={18}
+              value={ssMade}
+              required
+              onChange={(e) => setSsMade(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="ss_att">Sand Save Attempts</label>
+            <input
+              id="ss_att"
+              type="number"
+              min={0}
+              max={18}
+              value={ssAttempts}
+              required
+              onChange={(e) => setSsAttempts(e.target.value)}
+            />
+          </div>
+
+          <div className="field form-full">
+            <label htmlFor="notes">Round Notes</label>
+            <textarea
+              id="notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           </div>
 
           <div className="btn-group form-full">
-            <button type="submit" className="btn btn-primary">Save Course</button>
+            <button type="submit" className="btn btn-primary">
+              {editingRound ? "Update Round" : "Save Round"}
+            </button>
+            {editingRound && (
+              <button type="button" className="btn" onClick={() => navigate("/")}>
+                Cancel
+              </button>
+            )}
           </div>
         </form>
-      )}
-
-      <form onSubmit={handleSubmit} className="form-grid">
-        <div className="field">
-          <label htmlFor="course">
-            Golf Course {selectedCourse ? `(Par ${coursePar}, ${selectedCourse.total_fairways} FW)` : ""}
-          </label>
-          <select id="course" required value={courseId} onChange={(e) => handleCourseChange(e.target.value)}>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} (Par {c.par})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="date">Date</label>
-          <input id="date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-
-        <div className="field">
-          <label htmlFor="tees">Tees</label>
-          <select id="tees" value={tees} onChange={(e) => setTees(e.target.value)}>
-            <option value="Championship">Championship</option>
-            <option value="White">White</option>
-            <option value="Yellow">Yellow</option>
-            <option value="Blue">Blue</option>
-            <option value="Red">Red</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label>Computed Gross Score</label>
-          <input
-            type="text"
-            readOnly
-            value={`${grossTotal} (${diffToPar === 0 ? "E" : diffToPar > 0 ? `+${diffToPar}` : diffToPar})`}
-          />
-        </div>
-
-        {/* 18-Hole Scorecard */}
-        <div className="scorecard-block form-full">
-          <strong>Hole-by-Hole Scorecard (Defaulted to Hole Par)</strong>
-
-          <div className="scorecard-row">
-            {holeScores.slice(0, 9).map((score, idx) => (
-              <div key={idx} className="hole-cell">
-                <label htmlFor={`hole-${idx + 1}`}>H{idx + 1}</label>
-                <small>Par {activeHolePars[idx]}</small>
-                <input
-                  id={`hole-${idx + 1}`}
-                  type="number"
-                  min={1}
-                  max={15}
-                  required
-                  value={score}
-                  onChange={(e) => handleHoleScoreChange(idx, e.target.value)}
-                />
-              </div>
-            ))}
-            <div className="hole-cell hole-cell-summary">
-              <span>OUT</span>
-              <small>Par {activeHolePars.slice(0, 9).reduce((a, b) => a + b, 0)}</small>
-              <span>{outScore}</span>
-            </div>
-          </div>
-
-          <div className="scorecard-row">
-            {holeScores.slice(9, 18).map((score, idx) => (
-              <div key={idx + 9} className="hole-cell">
-                <label htmlFor={`hole-${idx + 10}`}>H{idx + 10}</label>
-                <small>Par {activeHolePars[idx + 9]}</small>
-                <input
-                  id={`hole-${idx + 10}`}
-                  type="number"
-                  min={1}
-                  max={15}
-                  required
-                  value={score}
-                  onChange={(e) => handleHoleScoreChange(idx + 9, e.target.value)}
-                />
-              </div>
-            ))}
-            <div className="hole-cell hole-cell-summary">
-              <span>IN</span>
-              <small>Par {activeHolePars.slice(9, 18).reduce((a, b) => a + b, 0)}</small>
-              <span>{inScore}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="fairways_hit">
-            Fairways Hit (0–{selectedCourse?.total_fairways ?? 14})
-          </label>
-          <input
-            id="fairways_hit"
-            type="number"
-            min={0}
-            max={selectedCourse?.total_fairways ?? 14}
-            value={fairwaysHit}
-            onChange={(e) => setFairwaysHit(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="gir">Greens in Regulation (0–18)</label>
-          <input
-            id="gir"
-            type="number"
-            min={0}
-            max={18}
-            value={gir}
-            onChange={(e) => setGir(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="total_putts">Total Putts</label>
-          <input
-            id="total_putts"
-            type="number"
-            min={0}
-            max={90}
-            value={totalPutts}
-            onChange={(e) => setTotalPutts(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="penalties">Penalty Strokes</label>
-          <input
-            id="penalties"
-            type="number"
-            min={0}
-            max={30}
-            value={penalties}
-            onChange={(e) => setPenalties(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="ud_made">Up &amp; Downs Saved</label>
-          <input
-            id="ud_made"
-            type="number"
-            min={0}
-            max={18}
-            value={udMade}
-            onChange={(e) => setUdMade(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="ud_att">Up &amp; Down Attempts</label>
-          <input
-            id="ud_att"
-            type="number"
-            min={0}
-            max={18}
-            value={udAttempts}
-            onChange={(e) => setUdAttempts(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="ss_made">Sand Saves Made</label>
-          <input
-            id="ss_made"
-            type="number"
-            min={0}
-            max={18}
-            value={ssMade}
-            onChange={(e) => setSsMade(e.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="ss_att">Sand Save Attempts</label>
-          <input
-            id="ss_att"
-            type="number"
-            min={0}
-            max={18}
-            value={ssAttempts}
-            onChange={(e) => setSsAttempts(e.target.value)}
-          />
-        </div>
-
-        <div className="field form-full">
-          <label htmlFor="notes">Round Notes</label>
-          <textarea
-            id="notes"
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
-
-        <div className="btn-group form-full">
-          <button type="submit" className="btn btn-primary">
-            {editingRound ? "Update Round" : "Save Round"}
-          </button>
-          {editingRound && (
-            <button type="button" className="btn" onClick={() => navigate("/")}>
-              Cancel
-            </button>
-          )}
-        </div>
-      </form>
+      </div>
     </section>
   );
 }

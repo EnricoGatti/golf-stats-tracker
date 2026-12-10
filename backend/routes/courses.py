@@ -5,12 +5,10 @@ from routes.auth import token_required
 
 courses_bp = Blueprint("courses", __name__, url_prefix="/api/courses")
 
-
 @courses_bp.get("")
 def list_courses():
     courses = db.session.scalars(select(Course).order_by(Course.name)).all()
     return jsonify([c.to_dict() for c in courses]), 200
-
 
 @courses_bp.get("/<int:course_id>")
 def get_course(course_id: int):
@@ -18,7 +16,6 @@ def get_course(course_id: int):
     if not course:
         return jsonify({"error": "Course not found"}), 404
     return jsonify(course.to_dict()), 200
-
 
 @courses_bp.post("")
 @token_required

@@ -6,6 +6,10 @@ import StatsDashboard from "./components/StatsDashboard";
 import RoundForm from "./components/RoundForm";
 import RoundList from "./components/RoundList";
 import PerformanceCharts from "./components/PerformanceCharts";
+import AccessPage from "./components/AccessPage.jsx";
+import CoachDashboard from "./components/CoachDashboard";
+import AthleteDetail from "./components/AthleteDetail";
+import CoachCompare from "./components/CoachCompare";
 
 function AppContent() {
   const [user, setUser] = useState(null);
@@ -13,21 +17,40 @@ function AppContent() {
   const [courses, setCourses] = useState([]);
   const [rounds, setRounds] = useState([]);
   const [stats, setStats] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const navigate = useNavigate();
 
-  const loadCourses = useCallback(async () => {
-    const data = await api.getCourses();
-    setCourses(data);
-  }, []);
+  const loadAccessCount = useCallback(async () => {
+  try {
+    const accessData = await api.getAccess();
+    setUnreadCount(accessData.unread_count || 0);
+  } catch {
+    setUnreadCount(0);
+  }
+}, []);
 
-  const loadUserData = useCallback(async () => {
-    const [roundsData, statsData] = await Promise.all([
+  const loadPlayerData = useCallback(async () => {
+    const [coursesData, roundsData, statsData] = await Promise.all([
+      api.getCourses(),
       api.getRounds(),
       api.getStatsSummary(),
     ]);
+    setCourses(coursesData);
     setRounds(roundsData);
     setStats(statsData);
   }, []);
+
+  const hydrateUserSession = useCallback(
+    async (me) => {
+      setUser(me);
+      if (me.role === "player") {
+        await Promise.all([loadPlayerData(), loadAccessCount()]);
+      } else {
+        await loadAccessCount();
+      }
+    },
+    [loadPlayerData, loadAccessCount]
+  );
 
   useEffect(() => {
     async function init() {
@@ -38,8 +61,7 @@ function AppContent() {
       }
       try {
         const { user: me } = await api.getMe();
-        setUser(me);
-        await Promise.all([loadCourses(), loadUserData()]);
+        await hydrateUserSession(me);
       } catch {
         localStorage.removeItem("token");
       } finally {
@@ -47,11 +69,10 @@ function AppContent() {
       }
     }
     init();
-  }, [loadCourses, loadUserData]);
+  }, [hydrateUserSession]);
 
   async function handleAuthSuccess(loggedUser) {
-    setUser(loggedUser);
-    await Promise.all([loadCourses(), loadUserData()]);
+    await hydrateUserSession(loggedUser);
     navigate("/");
   }
 
@@ -60,22 +81,27 @@ function AppContent() {
     setUser(null);
     setRounds([]);
     setStats(null);
+    setUnreadCount(0);
     navigate("/login");
   }
 
   async function handleRoundSaved() {
-    await loadUserData();
+    await loadPlayerData();
     navigate("/");
   }
 
   async function handleDeleteClick(roundId) {
     if (!window.confirm("Delete this round?")) return;
     await api.deleteRound(roundId);
-    await loadUserData();
+    await loadPlayerData();
   }
 
   if (checkingAuth) {
-    return <main className="app-main"><p>Loading...</p></main>;
+    return (
+      <main className="app-main">
+        <p>Loading...</p>
+      </main>
+    );
   }
 
   return (
@@ -84,20 +110,52 @@ function AppContent() {
         <h1 className="app-brand">Golf Stats Tracker</h1>
         {user && (
           <nav className="app-nav" aria-label="Main navigation">
+            {user.role === "player" ? (
+              <>
+                <NavLink
+                  to="/"
+                  end
+                  className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
+                >
+                  Dashboard
+                </NavLink>
+                <NavLink
+                  to="/rounds/new"
+                  className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
+                >
+                  + Log Round
+                </NavLink>
+              </>
+            ) : (
+              <>
+                <NavLink
+                  to="/"
+                  end
+                  className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
+                >
+                  Roster
+                </NavLink>
+                <NavLink
+                  to="/coach/compare"
+                  className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
+                >
+                  Compare
+                </NavLink>
+              </>
+            )}
+
             <NavLink
-              to="/"
-              end
+              to="/access"
               className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
             >
-              Dashboard
+              Access
+              {unreadCount > 0 && <span className="nav-badge">{unreadCount}</span>}
             </NavLink>
-            <NavLink
-              to="/rounds/new"
-              className={({ isActive }) => `btn ${isActive ? "btn-primary" : ""}`}
-            >
-              + Log Round
-            </NavLink>
-            <span>@{user.username}</span>
+
+            <span className="user-pill">
+              @{user.username} ({user.role})
+            </span>
+
             <button type="button" className="btn" onClick={handleLogout}>
               Logout
             </button>
@@ -111,7 +169,7 @@ function AppContent() {
             <Route path="/login" element={<AuthForm onAuthSuccess={handleAuthSuccess} />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
-        ) : (
+        ) : user.role === "player" ? (
           <Routes>
             <Route
               path="/"
@@ -134,7 +192,7 @@ function AppContent() {
                   courses={courses}
                   rounds={rounds}
                   onSaved={handleRoundSaved}
-                  onCourseCreated={loadCourses}
+                  onCourseCreated={loadPlayerData}
                 />
               }
             />
@@ -145,7 +203,35 @@ function AppContent() {
                   courses={courses}
                   rounds={rounds}
                   onSaved={handleRoundSaved}
-                  onCourseCreated={loadCourses}
+                  onCourseCreated={loadPlayerData}
+                />
+              }
+            />
+            <Route
+              path="/access"
+              element={
+                <AccessPage
+                  user={user}
+                  onAccessUpdated={setUnreadCount}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        ) : (
+          <Routes>
+            <Route
+              path="/"
+              element={<CoachDashboard onAccessUpdated={setUnreadCount} />}
+            />
+            <Route path="/coach/athletes/:athleteId" element={<AthleteDetail />} />
+            <Route path="/coach/compare" element={<CoachCompare />} />
+            <Route
+              path="/access"
+              element={
+                <AccessPage
+                  user={user}
+                  onAccessUpdated={setUnreadCount}
                 />
               }
             />

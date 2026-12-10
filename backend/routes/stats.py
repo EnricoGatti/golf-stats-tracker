@@ -1,24 +1,30 @@
+from datetime import date
 from flask import Blueprint, jsonify
 from sqlalchemy import select
-from models import db, Round, User
-from routes.auth import token_required
+from models import db, Round, Player
+from routes.auth import player_required
 
 stats_bp = Blueprint("stats", __name__, url_prefix="/api/stats")
 
+def compute_player_summary(player_id: int, season_year: int | None = None) -> dict:
+    target_year = season_year if season_year is not None else date.today().year
+    season_start = date(target_year, 1, 1)
+    season_end = date(target_year, 12, 31)
 
-@stats_bp.get("/summary")
-@token_required
-def get_stats_summary(current_user: User):
     stmt = (
         select(Round)
-        .where(Round.user_id == current_user.id)
+        .where(
+            Round.player_id == player_id,
+            Round.date >= season_start,
+            Round.date <= season_end,
+        )
         .order_by(Round.date.asc(), Round.id.asc())
     )
     rounds = db.session.scalars(stmt).all()
 
     total_rounds = len(rounds)
     if total_rounds == 0:
-        return jsonify({
+        return {
             "total_rounds": 0,
             "scoring_average": None,
             "avg_score_to_par": None,
@@ -34,7 +40,7 @@ def get_stats_summary(current_user: User):
             "sand_save_percentage": None,
             "avg_penalties": None,
             "trend": [],
-        }), 200
+        }
 
     scores = [r.total_score for r in rounds]
     scores_to_par = [r.total_score - r.course.par for r in rounds]
@@ -121,7 +127,7 @@ def get_stats_summary(current_user: User):
         for r in rounds[-15:]
     ]
 
-    return jsonify({
+    return {
         "total_rounds": total_rounds,
         "scoring_average": round(sum(scores) / total_rounds, 2),
         "avg_score_to_par": round(sum(scores_to_par) / total_rounds, 2),
@@ -143,4 +149,9 @@ def get_stats_summary(current_user: User):
         "sand_save_percentage": sand_save_pct,
         "avg_penalties": round(sum(r.penalties for r in rounds) / total_rounds, 2),
         "trend": trend,
-    }), 200
+    }
+
+@stats_bp.get("/summary")
+@player_required
+def get_stats_summary(current_player: Player):
+    return jsonify(compute_player_summary(current_player.id)), 200

@@ -48,9 +48,11 @@ export default function PerformanceCharts({ trend }) {
   });
 
   return (
-    <section className="panel" aria-label="Performance Trends">
-      <h2>Performance Trends (Last {chartData.length} Rounds)</h2>
-      <div className="charts-grid">
+    <section className="panel panel-bannered" aria-label="Performance Trends">
+      <div className="panel-banner-header">
+        <h2>Performance Trends</h2>
+      </div>
+      <div className="charts-grid panel-banner-body">
         <article className="chart-box">
           <h3>Score vs Par</h3>
           <div style={{ width: "100%", height: 250 }}>
